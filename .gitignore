@@ -1,0 +1,11 @@
+__pycache__/
+.pytest_cache/
+*.py[cod]
+*.bak
+
+data/*.db
+data/*.sqlite
+data/*.sqlite3
+db/db_ao_so_mi
+
+.streamlit/secrets.toml

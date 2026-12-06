@@ -1,0 +1,6 @@
+ma_san_pham,ma_tram,dac_tinh,gia_tri_danh_nghia,dung_sai_duoi,dung_sai_tren,don_vi,phuong_phap,tan_suat
+SP-001,T1,Sai lệch kích thước rập cắt,0,-3,3,mm,Thước dây,1/50 chiếc
+SP-001,T2,Mật độ mũi chỉ,12,-1,1,mũi/3 cm,Thước đếm,1/20 chiếc
+SP-001,T3,Độ lệch đường may cổ,0,-2,2,mm,Thước,1/20 chiếc
+SP-001,T4,Nếp nhăn sau là,0,0,0,lỗi,Quan sát,1/10 chiếc
+SP-001,T5,Thông số vòng ngực cỡ M,104,-1,1,cm,Thước dây,1/50 chiếc
