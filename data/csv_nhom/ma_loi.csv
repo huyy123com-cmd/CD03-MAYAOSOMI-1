@@ -1,0 +1,8 @@
+ma_loi,ten_loi,ma_tram_phat_sinh,muc_do,huong_xu_ly
+L-01,Cắt sai rập,T1,nặng,hủy chi tiết
+L-02,Đường may bỏ mũi,T2,nhẹ,may lại
+L-03,"Đường may nhăn, vặn",T2,nhẹ,"tháo, may lại"
+L-04,Cổ áo lệch,T3,nặng,"tháo, may lại"
+L-05,"Cháy, bóng vải khi là",T4,nặng,hủy
+L-06,Còn nếp nhăn,T4,nhẹ,là lại
+L-07,"Bẩn, dính dầu máy",T5,nhẹ,giặt sạch
