@@ -13,13 +13,13 @@ from ui import require_role, show_error
 
 
 st.set_page_config(
-    page_title="M3 - Thực thi và WIP",
-    layout="wide",
+    page_title="M3 - Theo dõi WIP | M4 - Thực thi công đoạn",
+    layout="wide"
 )
 
 require_role("Tổ trưởng ca", "Công nhân vận hành")
 
-st.title("M3 - Thực thi sản xuất và theo dõi WIP")
+st.title("M3 – Theo dõi WIP, truy xuất | M4 – Thực thi công đoạn")
 st.caption("Đề tài CD03 - Xưởng may áo sơ mi")
 
 # =========================================================
