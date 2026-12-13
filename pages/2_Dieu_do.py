@@ -1,4 +1,4 @@
-
+﻿
 """M2 - Lệnh sản xuất và điều độ cho xưởng may áo sơ mi."""
 
 from datetime import date
@@ -10,8 +10,6 @@ from services import planning as P
 from ui import require_role, show_error
 
 
-st.set_page_config(page_title="M2 - Điều độ", layout="wide")
-require_role("Kế hoạch viên", "Tổ trưởng ca")
 
 st.title("M2 - Lệnh sản xuất và điều độ")
 st.caption("Đề tài CD03 - May áo sơ mi")
@@ -393,3 +391,74 @@ st.caption(
     "M2 - Lệnh sản xuất và điều độ | "
     "Đề tài CD03 - Xưởng may áo sơ mi"
 )
+"""M2 - Lập lịch điều độ và biểu đồ Gantt."""
+
+from datetime import date
+
+import plotly.express as px
+import streamlit as st
+
+from db.database import query_df
+from services import planning as P
+from ui import require_role, show_error
+
+
+st.title("2. Lập lịch điều độ")
+
+col1, col2 = st.columns([1, 2])
+with col1:
+    start_day = st.date_input(
+        "Ngày bắt đầu sản xuất",
+        value=date(2026, 11, 10),
+        key="dd_start_day",
+    )
+with col2:
+    rule = st.radio(
+        "Quy tắc điều độ",
+        options=["FIFO", "EDD", "SPT"],
+        format_func=lambda r: f"{r} - {P.RULES[r]}",
+        horizontal=True,
+        key="dd_rule",
+    )
+
+st.subheader("So sánh ba quy tắc điều độ")
+comp_df = show_error(P.compare_rules, start_day)
+if comp_df is not None and not comp_df.empty:
+    st.dataframe(comp_df, use_container_width=True, hide_index=True)
+
+plan_res = show_error(P.schedule_orders, rule, start_day)
+if plan_res is not None:
+    plan, summary = plan_res
+    st.subheader(f"Lịch sản xuất theo {rule}")
+    st.caption("Trục dọc là trạm; màu sắc đại diện cho từng lệnh sản xuất.")
+
+    if plan.empty:
+        st.info("Không có lệnh ở trạng thái Mới tạo hoặc Đã lập lịch.")
+    else:
+        fig = px.timeline(
+            plan,
+            x_start="bat_dau",
+            x_end="ket_thuc",
+            y="ma_tram",
+            color="ma_lsx",
+            hover_data=["ma_san_pham", "ten_cong_doan", "so_luong", "start_min", "end_min"],
+            category_orders={"ma_tram": ["T5", "T4", "T3", "T2", "T1"]},
+        )
+        fig.update_layout(
+            xaxis_title="Thời gian",
+            yaxis_title="Trạm",
+            legend_title="Lệnh sản xuất",
+            height=420,
+        )
+        st.plotly_chart(fig, use_container_width=True)
+
+        with st.expander("Bảng chi tiết lịch & tổng hợp lệnh"):
+            st.dataframe(plan, use_container_width=True, hide_index=True)
+            st.dataframe(summary, use_container_width=True, hide_index=True)
+
+        if st.button("Lưu lịch sản xuất", type="primary"):
+            err = show_error(P.save_schedule, plan)
+            if err is None:
+                st.success("Đã lưu lịch và chuyển trạng thái lệnh sang Đã lập lịch.")
+                st.rerun()
+                

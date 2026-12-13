@@ -1,4 +1,3 @@
-
 """M3 Theo dõi WIP, truy xuất và M4 Thu thập dữ liệu công đoạn."""
 
 from db.database import fetch_one, query_df, transaction
@@ -311,7 +310,6 @@ def start_operation(ma_lsx, ma_tram, ts=None, ma_nv=None):
         return cursor.lastrowid
 
 
-
 def finish_operation(log_id, so_dat, so_loi, ts=None):
     """Kết thúc công đoạn và cập nhật kết quả nếu là trạm cuối."""
     ts = ts or now_str()
@@ -392,7 +390,6 @@ def finish_operation(log_id, so_dat, so_loi, ts=None):
             P.change_status(ma_lsx, P.HOAN_THANH, ts, conn)
 
         return True
-
 
 
 def wip_status():

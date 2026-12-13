@@ -1,4 +1,3 @@
-
 """M2 Lệnh sản xuất và điều độ."""
 
 import pandas as pd
@@ -46,30 +45,24 @@ def can_transition(cur, new):
 
 def change_status(ma_lsx, new, ts=None, conn=None):
     """Đổi trạng thái lệnh và ghi lịch sử."""
-
     ts = ts or now_str()
 
-    def update_status(c):
+    def _run(c):
         row = c.execute(
             "SELECT trang_thai FROM lenh_san_xuat WHERE ma_lsx = ?",
             (ma_lsx,),
         ).fetchone()
-
         if row is None:
             raise ValueError(f"Không tìm thấy lệnh sản xuất {ma_lsx}")
 
         old = row["trang_thai"]
-
         if not can_transition(old, new):
-            raise ValueError(
-                f"Không thể chuyển trạng thái từ '{old}' sang '{new}'"
-            )
+            raise ValueError(f"Không thể chuyển trạng thái từ '{old}' sang '{new}'")
 
         c.execute(
             "UPDATE lenh_san_xuat SET trang_thai = ? WHERE ma_lsx = ?",
             (new, ma_lsx),
         )
-
         c.execute(
             """
             INSERT INTO lich_su_trang_thai
@@ -80,42 +73,32 @@ def change_status(ma_lsx, new, ts=None, conn=None):
         )
 
     if conn is not None:
-        update_status(conn)
+        _run(conn)
     else:
         with transaction() as c:
-            update_status(c)
+            _run(c)
 
 
 def new_order_code(day, conn):
     """Sinh mã LSX-yyMMdd-xx kế tiếp."""
-
     prefix = f"LSX-{to_dt(day):%y%m%d}-"
-
     rows = conn.execute(
-        """
-        SELECT ma_lsx
-        FROM lenh_san_xuat
-        WHERE ma_lsx LIKE ?
-        """,
+        "SELECT ma_lsx FROM lenh_san_xuat WHERE ma_lsx LIKE ?",
         (prefix + "%",),
     ).fetchall()
 
-    numbers = []
-
-    for row in rows:
+    nums = []
+    for r in rows:
         try:
-            numbers.append(int(row["ma_lsx"].split("-")[-1]))
+            nums.append(int(r["ma_lsx"].split("-")[-1]))
         except (ValueError, IndexError):
             continue
 
-    next_number = max(numbers, default=0) + 1
-
-    return f"{prefix}{next_number:02d}"
+    return f"{prefix}{max(nums, default=0) + 1:02d}"
 
 
 def create_work_order(ma_dh, ts=None):
     """Tạo lệnh sản xuất từ đơn hàng mới."""
-
     ts = ts or now_str()
 
     with transaction() as conn:
@@ -127,7 +110,6 @@ def create_work_order(ma_dh, ts=None):
             """,
             (ma_dh,),
         ).fetchone()
-
         if order is None:
             raise ValueError(f"Không tìm thấy đơn hàng {ma_dh}")
 
@@ -138,42 +120,22 @@ def create_work_order(ma_dh, ts=None):
             "SELECT ma_lsx FROM lenh_san_xuat WHERE ma_dh = ?",
             (ma_dh,),
         ).fetchone()
-
         if existed is not None:
             raise ValueError("Đơn hàng đã có lệnh sản xuất")
 
         ma_lsx = new_order_code(ts, conn)
-
         conn.execute(
             """
             INSERT INTO lenh_san_xuat (
-                ma_lsx,
-                ma_dh,
-                ma_san_pham,
-                so_luong_ke_hoach,
-                trang_thai,
-                uu_tien,
-                ngay_tao
+                ma_lsx, ma_dh, ma_san_pham, so_luong_ke_hoach,
+                trang_thai, uu_tien, ngay_tao
             )
             VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            (
-                ma_lsx,
-                ma_dh,
-                order["ma_san_pham"],
-                order["so_luong"],
-                MOI_TAO,
-                0,
-                ts,
-            ),
+            (ma_lsx, ma_dh, order["ma_san_pham"], order["so_luong"], MOI_TAO, 0, ts),
         )
-
         conn.execute(
-            """
-            UPDATE don_hang
-            SET trang_thai = 'đã lập lệnh'
-            WHERE ma_dh = ?
-            """,
+            "UPDATE don_hang SET trang_thai = 'đã lập lệnh' WHERE ma_dh = ?",
             (ma_dh,),
         )
 
@@ -182,7 +144,6 @@ def create_work_order(ma_dh, ts=None):
 
 def get_routing(ma_san_pham):
     """Lấy quy trình sản xuất của sản phẩm."""
-
     return query_df(
         """
         SELECT *
@@ -196,7 +157,6 @@ def get_routing(ma_san_pham):
 
 def material_requirements(ma_lsx):
     """Tính nhu cầu vật tư và so sánh với tồn kho."""
-
     order = query_df(
         """
         SELECT ma_san_pham, so_luong_ke_hoach
@@ -205,7 +165,6 @@ def material_requirements(ma_lsx):
         """,
         (ma_lsx,),
     )
-
     if order.empty:
         raise ValueError(f"Không tìm thấy lệnh sản xuất {ma_lsx}")
 
@@ -222,49 +181,35 @@ def material_requirements(ma_lsx):
             COALESCE(b.ty_le_hao_hut_pct, 0) AS ty_le_hao_hut_pct,
             COALESCE(k.ton_kho, 0) AS ton_kho
         FROM bom b
-        JOIN vat_tu v
-            ON v.ma_vat_tu = b.ma_vat_tu
+        JOIN vat_tu v ON v.ma_vat_tu = b.ma_vat_tu
         LEFT JOIN (
-            SELECT
-                ma_vat_tu,
-                SUM(so_luong_con) AS ton_kho
+            SELECT ma_vat_tu, SUM(so_luong_con) AS ton_kho
             FROM lo_vat_tu
             GROUP BY ma_vat_tu
-        ) k
-            ON k.ma_vat_tu = b.ma_vat_tu
+        ) k ON k.ma_vat_tu = b.ma_vat_tu
         WHERE b.ma_san_pham = ?
         ORDER BY b.ma_vat_tu
         """,
         (ma_sp,),
     )
-
     if result.empty:
         raise ValueError(f"Sản phẩm {ma_sp} chưa có định mức BOM")
 
     result["so_luong_ke_hoach"] = quantity
-
     result["can"] = (
         result["dinh_muc"]
         * (1 + result["ty_le_hao_hut_pct"] / 100)
         * quantity
     )
-
-    result["thieu"] = (
-        result["can"] - result["ton_kho"]
-    ).clip(lower=0)
-
-    result["du"] = (
-        result["ton_kho"] - result["can"]
-    ).clip(lower=0)
-
+    result["thieu"] = (result["can"] - result["ton_kho"]).clip(lower=0)
+    result["du"] = (result["ton_kho"] - result["can"]).clip(lower=0)
     result["du_dieu_kien"] = result["ton_kho"] >= result["can"]
-
     return result
 
 
+# ---------- Điều độ FIFO / EDD / SPT ----------
 def _load_orders():
-    """Lấy các lệnh chưa lập lịch hoặc đã lập lịch."""
-
+    """Lấy các lệnh ở trạng thái Mới tạo hoặc Đã lập lịch."""
     return query_df(
         """
         SELECT
@@ -277,8 +222,7 @@ def _load_orders():
             d.ngay_dat,
             d.ngay_giao
         FROM lenh_san_xuat l
-        JOIN don_hang d
-            ON d.ma_dh = l.ma_dh
+        JOIN don_hang d ON d.ma_dh = l.ma_dh
         WHERE l.trang_thai IN (?, ?)
         ORDER BY d.ngay_dat, l.ma_lsx
         """,
@@ -287,68 +231,42 @@ def _load_orders():
 
 
 def _order_duration(ma_san_pham, quantity):
-    """Tính tổng thời gian gia công một lệnh."""
-
+    """Tính tổng thời gian gia công + chuẩn bị của 1 lệnh trên cả dây chuyền."""
     routing = get_routing(ma_san_pham)
-
     total = 0.0
-
     for _, row in routing.iterrows():
-        processing = (
-            float(row["thoi_gian_chuan_phut"]) * quantity
-        )
-
         setup = float(row["thoi_gian_chuan_bi_phut"] or 0)
-
-        total += processing + setup
-
+        proc = float(row["thoi_gian_chuan_phut"]) * quantity
+        total += setup + proc
     return total
 
 
 def _sort_orders(orders, rule):
     """Sắp xếp lệnh theo FIFO, EDD hoặc SPT."""
-
     if rule not in RULES:
         raise ValueError(f"Quy tắc điều độ không hợp lệ: {rule}")
 
-    data = orders.copy()
-
-    if data.empty:
-        return data
+    df = orders.copy()
+    if df.empty:
+        return df
 
     if rule == "FIFO":
-        data = data.sort_values(
-            ["ngay_dat", "ma_lsx"],
-            ascending=[True, True],
-        )
-
+        df = df.sort_values(["ngay_dat", "ma_lsx"], ascending=[True, True])
     elif rule == "EDD":
-        data = data.sort_values(
-            ["ngay_giao", "ngay_dat", "ma_lsx"],
-            ascending=[True, True, True],
-        )
-
+        df = df.sort_values(["ngay_giao", "ngay_dat", "ma_lsx"], ascending=[True, True, True])
     elif rule == "SPT":
-        data["_tong_thoi_gian"] = data.apply(
-            lambda row: _order_duration(
-                row["ma_san_pham"],
-                float(row["so_luong_ke_hoach"]),
-            ),
+        df["_tong_phut"] = df.apply(
+            lambda r: _order_duration(r["ma_san_pham"], float(r["so_luong_ke_hoach"])),
             axis=1,
         )
+        df = df.sort_values(["_tong_phut", "ngay_dat", "ma_lsx"], ascending=[True, True, True])
+        df = df.drop(columns=["_tong_phut"])
 
-        data = data.sort_values(
-            ["_tong_thoi_gian", "ngay_dat", "ma_lsx"]
-        )
-
-        data = data.drop(columns=["_tong_thoi_gian"])
-
-    return data.reset_index(drop=True)
+    return df.reset_index(drop=True)
 
 
 def schedule_orders(rule, start_day, orders=None):
     """Lập lịch flow shop cho các lệnh sản xuất."""
-
     if rule not in RULES:
         raise ValueError(f"Quy tắc điều độ không hợp lệ: {rule}")
 
@@ -358,52 +276,30 @@ def schedule_orders(rule, start_day, orders=None):
     if orders is None or orders.empty:
         return pd.DataFrame(), pd.DataFrame()
 
-    data = _sort_orders(orders, rule)
+    ordered = _sort_orders(orders, rule)
+    stations = query_df("SELECT ma_tram FROM tram ORDER BY thu_tu_tren_day_chuyen")
+    free = {st: 0.0 for st in stations["ma_tram"]}
 
     plan_rows = []
     summary_rows = []
 
-    stations = query_df(
-        """
-        SELECT ma_tram
-        FROM tram
-        ORDER BY thu_tu_tren_day_chuyen
-        """
-    )
-
-    machine_free = {
-        station: 0.0
-        for station in stations["ma_tram"]
-    }
-
-    for order_index, (_, order) in enumerate(
-        data.iterrows(),
-        start=1,
-    ):
+    for order_idx, (_, order) in enumerate(ordered.iterrows(), start=1):
         ma_lsx = order["ma_lsx"]
         ma_sp = order["ma_san_pham"]
-        quantity = float(order["so_luong_ke_hoach"])
+        qty = float(order["so_luong_ke_hoach"])
 
         routing = get_routing(ma_sp)
-
         if routing.empty:
             raise ValueError(f"Sản phẩm {ma_sp} chưa có quy trình")
 
-        previous_end = 0.0
+        t = 0.0
+        for _, op in routing.iterrows():
+            st = op["ma_tram"]
+            setup = float(op["thoi_gian_chuan_bi_phut"] or 0)
+            proc = float(op["thoi_gian_chuan_phut"]) * qty
+            duration = setup + proc
 
-        for _, operation in routing.iterrows():
-            station = operation["ma_tram"]
-
-            duration = (
-                float(operation["thoi_gian_chuan_phut"]) * quantity
-                + float(operation["thoi_gian_chuan_bi_phut"] or 0)
-            )
-
-            start_min = max(
-                previous_end,
-                machine_free.get(station, 0.0),
-            )
-
+            start_min = max(t, free.get(st, 0.0))
             end_min = start_min + duration
 
             start_dt = work_minutes_to_dt(start_day, start_min)
@@ -412,35 +308,30 @@ def schedule_orders(rule, start_day, orders=None):
             plan_rows.append({
                 "ma_lsx": ma_lsx,
                 "ma_san_pham": ma_sp,
-                "ma_tram": station,
-                "ten_cong_doan": operation["ten_cong_doan"],
-                "thu_tu": int(operation["thu_tu"]),
-                "thu_tu_lenh": order_index,
-                "so_luong": quantity,
+                "ma_tram": st,
+                "ten_cong_doan": op["ten_cong_doan"],
+                "thu_tu": int(op["thu_tu"]),
+                "thu_tu_lenh": order_idx,
+                "so_luong": qty,
                 "start_min": start_min,
                 "end_min": end_min,
                 "bat_dau": to_str(start_dt),
                 "ket_thuc": to_str(end_dt),
             })
 
-            machine_free[station] = end_min
-            previous_end = end_min
+            free[st] = end_min
+            t = end_min
 
-        finish_min = previous_end
+        finish_min = t
         finish_dt = work_minutes_to_dt(start_day, finish_min)
-
-        due_min = due_in_work_minutes(
-            start_day,
-            order["ngay_giao"],
-        )
-
+        due_min = due_in_work_minutes(start_day, order["ngay_giao"])
         late_min = max(0.0, finish_min - due_min)
 
         summary_rows.append({
             "ma_lsx": ma_lsx,
             "ma_dh": order["ma_dh"],
             "ma_san_pham": ma_sp,
-            "so_luong": quantity,
+            "so_luong": qty,
             "ngay_giao": order["ngay_giao"],
             "ket_thuc": to_str(finish_dt),
             "ket_thuc_min": finish_min,
@@ -448,48 +339,31 @@ def schedule_orders(rule, start_day, orders=None):
             "so_lenh_tre": int(late_min > 0),
         })
 
-    return (
-        pd.DataFrame(plan_rows),
-        pd.DataFrame(summary_rows),
-    )
+    return pd.DataFrame(plan_rows), pd.DataFrame(summary_rows)
 
 
 def compare_rules(start_day):
     """So sánh FIFO, EDD và SPT."""
-
-    rows = []
     orders = _load_orders()
+    rows = []
 
     for rule in ("FIFO", "EDD", "SPT"):
-        _, summary = schedule_orders(
-            rule,
-            start_day,
-            orders,
-        )
-
-        if summary.empty:
+        _, summ = schedule_orders(rule, start_day, orders)
+        if summ.empty:
             makespan = 0.0
             total_late = 0.0
-            late_orders = 0
+            late_count = 0
         else:
-            makespan = float(
-                summary["ket_thuc_min"].max()
-            )
-
-            total_late = float(
-                summary["tre_phut"].sum()
-            )
-
-            late_orders = int(
-                summary["so_lenh_tre"].sum()
-            )
+            makespan = float(summ["ket_thuc_min"].max())
+            total_late = float(summ["tre_phut"].sum())
+            late_count = int(summ["so_lenh_tre"].sum())
 
         rows.append({
             "quy_tac": rule,
             "ten_quy_tac": RULES[rule],
             "makespan_phut": makespan,
             "tong_tre_phut": total_late,
-            "so_lenh_tre": late_orders,
+            "so_lenh_tre": late_count,
         })
 
     return pd.DataFrame(rows)
@@ -497,24 +371,18 @@ def compare_rules(start_day):
 
 def save_schedule(plan):
     """Lưu thời gian kế hoạch và chuyển lệnh sang Đã lập lịch."""
-
     if plan is None or plan.empty:
         return
 
     required = {"ma_lsx", "bat_dau", "ket_thuc"}
-
     if not required.issubset(plan.columns):
         raise ValueError("Bảng lịch thiếu các cột bắt buộc")
 
     with transaction() as conn:
-        for ma_lsx, group in plan.groupby("ma_lsx"):
-            start_time = group["bat_dau"].min()
-            end_time = group["ket_thuc"].max()
-
-            if "thu_tu_lenh" in group.columns:
-                priority = int(group["thu_tu_lenh"].min())
-            else:
-                priority = 0
+        for ma_lsx, grp in plan.groupby("ma_lsx"):
+            start_time = grp["bat_dau"].min()
+            end_time = grp["ket_thuc"].max()
+            priority = int(grp["thu_tu_lenh"].min()) if "thu_tu_lenh" in grp.columns else 0
 
             conn.execute(
                 """
@@ -526,17 +394,12 @@ def save_schedule(plan):
                 """,
                 (start_time, end_time, priority, ma_lsx),
             )
-
-            change_status(
-                ma_lsx,
-                DA_LAP_LICH,
-                conn=conn,
-            )
+            change_status(ma_lsx, DA_LAP_LICH, conn=conn)
 
 
+# ---------- Phân công & phát lệnh ----------
 def eligible_workers(ma_tram, ma_ca=None):
     """Lấy công nhân có kỹ năng phù hợp với trạm."""
-
     sql = """
         SELECT
             n.ma_nv,
@@ -544,36 +407,25 @@ def eligible_workers(ma_tram, ma_ca=None):
             n.ma_ca,
             k.muc_thanh_thao
         FROM nhan_vien n
-        JOIN ky_nang k
-            ON k.ma_nv = n.ma_nv
+        JOIN ky_nang k ON k.ma_nv = n.ma_nv
         WHERE k.ma_tram = ?
           AND n.vai_tro = 'công nhân'
     """
-
     params = [ma_tram]
-
     if ma_ca:
         sql += " AND n.ma_ca = ?"
         params.append(ma_ca)
-
     sql += " ORDER BY k.muc_thanh_thao DESC, n.ma_nv"
-
     return query_df(sql, tuple(params))
 
 
 def assign_worker(ma_lsx, ma_tram, ma_nv, ma_ca, ngay):
     """Phân công công nhân có kỹ năng phù hợp."""
-
     with transaction() as conn:
         order = conn.execute(
-            """
-            SELECT ma_lsx
-            FROM lenh_san_xuat
-            WHERE ma_lsx = ?
-            """,
+            "SELECT ma_lsx FROM lenh_san_xuat WHERE ma_lsx = ?",
             (ma_lsx,),
         ).fetchone()
-
         if order is None:
             raise ValueError(f"Không tìm thấy lệnh sản xuất {ma_lsx}")
 
@@ -581,8 +433,7 @@ def assign_worker(ma_lsx, ma_tram, ma_nv, ma_ca, ngay):
             """
             SELECT n.ma_nv
             FROM nhan_vien n
-            JOIN ky_nang k
-                ON k.ma_nv = n.ma_nv
+            JOIN ky_nang k ON k.ma_nv = n.ma_nv
             WHERE n.ma_nv = ?
               AND k.ma_tram = ?
               AND n.ma_ca = ?
@@ -590,22 +441,14 @@ def assign_worker(ma_lsx, ma_tram, ma_nv, ma_ca, ngay):
             """,
             (ma_nv, ma_tram, ma_ca),
         ).fetchone()
-
         if worker is None:
             raise ValueError(
-                f"Nhân viên {ma_nv} không đủ kỹ năng tại trạm {ma_tram} "
-                f"hoặc không thuộc ca {ma_ca}"
+                f"Nhân viên {ma_nv} không đủ kỹ năng tại trạm {ma_tram} hoặc không thuộc ca {ma_ca}"
             )
 
         conn.execute(
             """
-            INSERT INTO phan_cong (
-                ma_lsx,
-                ma_tram,
-                ma_nv,
-                ma_ca,
-                ngay
-            )
+            INSERT INTO phan_cong (ma_lsx, ma_tram, ma_nv, ma_ca, ngay)
             VALUES (?, ?, ?, ?, ?)
             ON CONFLICT(ma_lsx, ma_tram)
             DO UPDATE SET
@@ -619,41 +462,23 @@ def assign_worker(ma_lsx, ma_tram, ma_nv, ma_ca, ngay):
 
 def auto_assign(ma_lsx, ma_ca, ngay):
     """Tự động chọn công nhân thành thạo nhất cho từng trạm."""
-
     order = query_df(
-        """
-        SELECT ma_san_pham
-        FROM lenh_san_xuat
-        WHERE ma_lsx = ?
-        """,
+        "SELECT ma_san_pham FROM lenh_san_xuat WHERE ma_lsx = ?",
         (ma_lsx,),
     )
-
     if order.empty:
         raise ValueError(f"Không tìm thấy lệnh sản xuất {ma_lsx}")
 
     routing = get_routing(order.iloc[0]["ma_san_pham"])
-
     assigned = []
 
     for station in routing["ma_tram"]:
         workers = eligible_workers(station, ma_ca)
-
         if workers.empty:
-            raise ValueError(
-                f"Không có công nhân phù hợp tại trạm {station}, ca {ma_ca}"
-            )
+            raise ValueError(f"Không có công nhân phù hợp tại trạm {station}, ca {ma_ca}")
 
         worker = workers.iloc[0]
-
-        assign_worker(
-            ma_lsx,
-            station,
-            worker["ma_nv"],
-            ma_ca,
-            ngay,
-        )
-
+        assign_worker(ma_lsx, station, worker["ma_nv"], ma_ca, ngay)
         assigned.append({
             "ma_lsx": ma_lsx,
             "ma_tram": station,
@@ -667,18 +492,12 @@ def auto_assign(ma_lsx, ma_ca, ngay):
 
 def release_order(ma_lsx, ts=None):
     """Phát lệnh khi đủ vật tư và đã phân công đủ các trạm."""
-
     ts = ts or now_str()
 
     order = query_df(
-        """
-        SELECT ma_san_pham, trang_thai
-        FROM lenh_san_xuat
-        WHERE ma_lsx = ?
-        """,
+        "SELECT ma_san_pham, trang_thai FROM lenh_san_xuat WHERE ma_lsx = ?",
         (ma_lsx,),
     )
-
     if order.empty:
         raise ValueError(f"Không tìm thấy lệnh sản xuất {ma_lsx}")
 
@@ -686,29 +505,17 @@ def release_order(ma_lsx, ts=None):
         raise ValueError("Lệnh phải được lập lịch trước khi phát lệnh")
 
     requirements = material_requirements(ma_lsx)
-
     if not requirements.empty and (requirements["thieu"] > 0).any():
         raise ValueError("Không đủ vật tư để phát lệnh sản xuất")
 
     routing = get_routing(order.iloc[0]["ma_san_pham"])
-
     assignments = query_df(
-        """
-        SELECT ma_tram
-        FROM phan_cong
-        WHERE ma_lsx = ?
-        """,
+        "SELECT ma_tram FROM phan_cong WHERE ma_lsx = ?",
         (ma_lsx,),
     )
 
-    assigned_stations = set(assignments["ma_tram"])
-    required_stations = set(routing["ma_tram"])
-
-    if not required_stations.issubset(assigned_stations):
+    if not set(routing["ma_tram"]).issubset(set(assignments["ma_tram"])):
         raise ValueError("Chưa phân công đủ công nhân cho các trạm")
 
-    change_status(
-        ma_lsx,
-        DA_PHAT_LENH,
-        ts=ts,
-    )
+    change_status(ma_lsx, DA_PHAT_LENH, ts=ts)
+    
