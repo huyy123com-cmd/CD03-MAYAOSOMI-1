@@ -9,3 +9,5 @@ data/*.sqlite3
 db/db_ao_so_mi
 
 .streamlit/secrets.toml
+.venv/
+*.html
